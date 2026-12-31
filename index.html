@@ -1,0 +1,176 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#2563eb"><style>body{margin:0}[hidden]{display:none!important}</style></head><body><title>My daily tracker</title>
+<meta name="claude:search" content="A personal daily tracker with checkboxes, a work hours picker and extra tasks. Animated analytics compare this week and month with the previous ones.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* layout: header, 4 tabs, single column; score orbit is the hero */
+:root{--bg:#f8fafc;--card:#ffffff;--fg:#0f172a;--mute:#64748b;--line:#e2e8f0;--a:#2563eb;--b:#dc2626;--c:#16a34a;--soft:#f1f5f9;--on:#ffffff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1120;--card:#111827;--fg:#f1f5f9;--mute:#94a3b8;--line:#1f2937;--a:#3b82f6;--b:#f87171;--c:#22c55e;--soft:#1e293b;--on:#ffffff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1120;--card:#111827;--fg:#f1f5f9;--mute:#94a3b8;--line:#1f2937;--a:#3b82f6;--b:#f87171;--c:#22c55e;--soft:#1e293b;--on:#ffffff;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 Inter,system-ui,sans-serif;min-height:100vh;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px}
+main,#view{display:flex;flex-direction:column;gap:14px}main{max-width:660px;margin:auto}
+h1,h2,.num{font-family:Inter,system-ui,sans-serif}h1{font-size:20px;margin:0;letter-spacing:-.02em}h2{font-size:14px;font-weight:600;margin:0 0 10px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer;transition:transform .15s,background .25s}button:active{transform:scale(.94)}button:disabled{opacity:.45}
+.on,.pri{background:var(--a);color:var(--on);border-color:var(--a)}
+nav{border-bottom:1px solid var(--line)}nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mute);font-weight:500}nav button.on{background:none;color:var(--a);border-bottom-color:var(--a)}
+.seg{background:var(--soft);padding:4px;border-radius:10px}.seg button{background:none;border:0;padding:6px}.seg button.on{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 3px #0f172a22}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+nav,.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}nav button{padding:9px 2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0;box-shadow:0 1px 2px #0f172a0d}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+small,.mute{color:var(--mute)}
+.hero{display:flex;gap:18px;align-items:center;justify-content:center;flex-wrap:wrap}
+.orbit{position:relative;width:168px;height:168px}.orbit svg{width:100%;height:100%;transform:rotate(-90deg)}
+.orbit circle{fill:none;stroke-width:13;stroke-linecap:round}.orbit .arc{transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)}
+.orbit div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}.orbit b{font-size:38px}
+.flame{display:inline-block;animation:flame 1.2s ease-in-out infinite alternate}
+.task{display:flex;gap:14px;align-items:center;padding:13px 14px;border:1px solid var(--line);border-radius:8px;margin-top:8px;cursor:pointer;overflow-wrap:anywhere;transition:background .3s}
+.task.done{background:var(--soft)}
+input[type=checkbox]{appearance:none;width:20px;height:20px;flex:none;border:1.5px solid var(--mute);border-radius:6px;padding:0;margin:0;display:grid;place-content:center;cursor:pointer}
+input[type=checkbox]:checked{background:var(--a);border-color:var(--a);animation:pop .4s}
+input[type=checkbox]:checked::after{content:"✓";color:var(--on);font-weight:700}
+.hours{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}.hours button{padding:10px 0;font-weight:600}
+.bar{height:8px;background:var(--soft);border-radius:9px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;border-radius:9px;background:var(--a);transform-origin:left}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stats .card{padding:14px}.num{display:block;font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.up{color:var(--c);font-weight:600}.down{color:var(--b);font-weight:600}
+svg.chart{width:100%;height:auto;display:block}svg.chart text{fill:var(--mute);font-size:10px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal button{padding:7px 0;font-size:12px}
+.add{display:flex;gap:8px;margin-top:10px}.add input{flex:1;min-width:0}
+textarea{width:100%;box-sizing:border-box;min-height:70px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px}
+.anim>*{animation:rise .55s both}.anim>*:nth-child(2){animation-delay:.07s}.anim>*:nth-child(3){animation-delay:.14s}.anim>*:nth-child(4){animation-delay:.21s}.anim>*:nth-child(n+5){animation-delay:.28s}
+.anim .bar i{animation:wide 1s .3s both}.anim .col{animation:tall .8s both;transform-box:fill-box;transform-origin:bottom}.anim .line{stroke-dasharray:1;animation:draw 1.4s .3s both}
+.bit{position:fixed;top:-12px;width:9px;height:14px;z-index:20;pointer-events:none;animation:fall 2s ease-in forwards}
+@keyframes rise{from{opacity:.2;transform:translateY(18px)}}
+@keyframes wide{from{transform:scaleX(0)}}@keyframes tall{from{transform:scaleY(0)}}@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes pop{50%{transform:scale(1.35) rotate(-8deg)}}
+@keyframes flame{to{transform:scale(1.25) rotate(8deg)}}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<main>
+<div class="row"><h1>My daily tracker</h1><small id="status" role="status">Loading your data…</small></div>
+<nav id="tabs"></nav>
+<div id="view"></div>
+</main>
+<script>
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const pad=n=>String(n).padStart(2,"0");
+const key=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const date=k=>{const[y,m,d]=k.split("-").map(Number);return new Date(y,m-1,d)};
+const shift=(k,n)=>{const d=date(k);d.setDate(d.getDate()+n);return key(d)};
+const today=()=>key(new Date());
+const uid=()=>Math.random().toString(36).slice(2,9);
+const fmt=(k,o)=>date(k).toLocaleDateString("en-IN",o);
+const WD=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const defaults=()=>[["ex","Morning exercise"],["mw","Morning work"],["nw","Night work"],["en","English speaking practice"]].map(([id,name])=>({id,name,from:"2000-01-01",to:null}));
+let docs={},ready=false,col=null,tab="Today",sel=today(),span="week",shown="",lastPct=0;
+const cfg=()=>docs.cfg2||{tasks:defaults(),target:6};
+const blank=()=>({done:{},extra:[],note:"",h:0});
+const day=k=>({...blank(),...(docs["m-"+k.slice(0,7)]?.d||{})[k.slice(8)]});
+const due=k=>cfg().tasks.filter(t=>k>=t.from&&(!t.to||k<=t.to));
+function firstDay(){let f=today();for(const id in docs){if(!id.startsWith("m-"))continue;for(const d in docs[id].d){const k=id.slice(2)+"-"+d,r=day(k);if(k<f&&(r.h||r.extra.length||Object.values(r.done).some(Boolean)))f=k}}return f}
+function score(k){const r=day(k),a=due(k),done=a.filter(t=>r.done[t.id]).length,hp=Math.min(r.h/cfg().target,1),ex=r.extra.filter(x=>x.done).length;return{done,total:a.length,ex,h:r.h,pct:Math.round((done+hp)/(a.length+1)*100)}}
+function stats(keys){const f=firstDay(),ks=keys.filter(k=>k>=f&&k<=today()),n=ks.length,S=ks.map(score);const add=g=>S.reduce((t,x)=>t+g(x),0);const hours=add(x=>x.h),done=add(x=>x.done+x.ex);
+return{n,ks,hours,done,ex:add(x=>x.ex),score:n?Math.round(add(x=>x.pct)/n):0,hpd:n?hours/n:0,dpd:n?done/n:0,perfect:S.filter(x=>x.pct===100).length,target:S.filter(x=>x.h>=cfg().target).length}}
+const rate=(id,ks)=>{const a=ks.filter(k=>due(k).some(t=>t.id===id)),c=a.filter(k=>day(k).done[id]).length;return{c,n:a.length,p:a.length?Math.round(c/a.length*100):null}};
+function streak(){let k=today(),n=0;if(score(k).pct<80)k=shift(k,-1);const f=firstDay();while(k>=f&&score(k).pct>=80){n++;k=shift(k,-1)}return n}
+function periods(){const t=today(),d=date(t);let cur,prev;
+if(span==="week"){const mon=shift(t,-((d.getDay()+6)%7));cur=[...Array(7)].map((_,i)=>shift(mon,i));prev=cur.map(k=>shift(k,-7))}
+else{const m=o=>[...Array(new Date(d.getFullYear(),d.getMonth()+o+1,0).getDate())].map((_,i)=>key(new Date(d.getFullYear(),d.getMonth()+o,i+1)));cur=m(0);prev=m(-1)}
+const i=cur.indexOf(t);return{cur,prev,now:stats(cur),before:stats(prev.slice(0,i+1))}}
+const queue={};
+function save(id){
+  if(!col){try{localStorage.setItem("tracker",JSON.stringify(docs));$("status").textContent="Saved"}catch(e){$("status").textContent="Not saved. Changes will be lost when you close."}return}
+  $("status").textContent="Saving…";
+  const q=(queue[id]||Promise.resolve()).then(()=>col.doc(id).set(JSON.parse(JSON.stringify(docs[id])))).then(()=>$("status").textContent="Saved",()=>$("status").textContent="Could not save. Check your internet and try again.").then(()=>{if(queue[id]===q)delete queue[id]});
+  queue[id]=q;
+}
+const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div>`;
+const off=p=>427.3*(1-p/100);
+const orbit=(p,label)=>`<div class="orbit"><svg viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="g"><stop style="stop-color:var(--a)"/><stop offset="1" style="stop-color:var(--a)"/></linearGradient></defs><circle cx="80" cy="80" r="68" style="stroke:var(--soft)"/><circle class="arc" cx="80" cy="80" r="68" stroke="url(#g)" stroke-dasharray="427.3" stroke-dashoffset="${off(lastPct)}" data-to="${off(p)}" ${p?"":'opacity="0"'}/></svg><div><b class="num">${p}%</b><small>${label}</small></div></div>`;
+const stepper=(label,unit)=>`<div class="row"><button data-a="prev" data-u="${unit}">‹ Prev</button><b>${label}</b><button data-a="next" data-u="${unit}">Next ›</button></div>`;
+const dis=()=>ready&&sel<=today()?"":"disabled";
+const one=v=>Math.round(v*10)/10;
+function delta(a,b,n,unit){if(!n)return'<small>No earlier data yet</small>';const d=one(a-b);return d?`<small class="${d>0?"up":"down"}">${d>0?"▲":"▼"} ${Math.abs(d)}${unit}</small> <small>vs last ${span}</small>`:`<small>Same as last ${span}</small>`}
+function hoursChart(cur,prev){const len=Math.max(cur.length,prev.length),W=600,H=170,step=W/len,max=Math.max(cfg().target,...cur.concat(prev).map(k=>day(k).h),1),y=v=>v/max*130;
+let o="";for(let i=0;i<len;i++){const a=cur[i]?day(cur[i]).h:0,b=prev[i]?day(prev[i]).h:0,x=i*step,w=step*.34;
+o+=`<rect x="${x+step*.14}" y="${150-y(b)}" width="${w}" height="${y(b)}" rx="3" style="fill:var(--mute);opacity:.35"><title>Last ${span}: ${b} h</title></rect><rect class="col" style="fill:var(--a);animation-delay:${i*(len>7?.02:.07)}s" x="${x+step*.52}" y="${150-y(a)}" width="${w}" height="${y(a)}" rx="3"><title>${a} h</title></rect>`;
+if(span==="week")o+=`<text x="${x+step/2}" y="165" text-anchor="middle">${WD[date(cur[i]).getDay()]}</text>`+(a?`<text x="${x+step*.69}" y="${145-y(a)}" text-anchor="middle">${a}</text>`:"");else if(i%5===0)o+=`<text x="${x+step/2}" y="165" text-anchor="middle">${i+1}</text>`}
+const ty=150-y(cfg().target);
+return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Work hours per day">${o}<line x1="0" x2="${W}" y1="${ty}" y2="${ty}" style="stroke:var(--mute)" stroke-dasharray="5 5"/><text x="${W}" y="${ty-4}" text-anchor="end">target ${cfg().target} h</text></svg>`}
+function trend(){const ks=[...Array(30)].map((_,i)=>shift(today(),i-29)),f=firstDay(),pts=ks.map((k,i)=>k>=f?[34+i*19.3,130-score(k).pct*1.15]:null).filter(Boolean);
+const path=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join("");
+return `<svg class="chart" viewBox="0 0 600 150" role="img" aria-label="Daily score for the last 30 days">${[0,50,100].map(v=>`<line x1="30" x2="600" y1="${130-v*1.15}" y2="${130-v*1.15}" style="stroke:var(--line)"/><text x="0" y="${133-v*1.15}">${v}%</text>`).join("")}${pts.length>1?`<path d="${path}L${pts.at(-1)[0]} 130L${pts[0][0]} 130Z" style="fill:var(--a);opacity:.14"/><path class="line" pathLength="1" d="${path}" style="fill:none;stroke:var(--a)" stroke-width="3" stroke-linejoin="round"/>`:""}${pts.length?`<circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="5" style="fill:var(--a)"/>`:""}<text x="34" y="147">${fmt(ks[0],{day:"numeric",month:"short"})}</text><text x="600" y="147" text-anchor="end">Today</text></svg>`}
+function insights(p){const{now:a,before:b}=p,out=[];if(!a.ks.some(k=>score(k).pct>0))return["Tick a task or pick your work hours and your insights will appear here."];
+if(b.n){const d=a.score-b.score;out.push(d>0?`You are doing better than last ${span}: your average score is up ${d} points.`:d<0?`Your average score is ${-d} points lower than at this stage last ${span}.`:`You are holding the same average score as last ${span}.`);
+const h=one(a.hpd-b.hpd);if(h)out.push(`You are working ${Math.abs(h)} h ${h>0?"more":"less"} per day than last ${span}.`)}
+const r=cfg().tasks.map(t=>({name:t.name,...rate(t.id,a.ks)})).filter(x=>x.n).sort((x,y)=>y.p-x.p);
+if(r.length>1&&r[0].p!==r.at(-1).p){out.push(`Strongest habit: ${r[0].name} (${r[0].c} of ${r[0].n} days).`);out.push(`Needs attention: ${r.at(-1).name} (${r.at(-1).c} of ${r.at(-1).n} days).`)}
+if(a.n>1){const best=a.ks.reduce((x,y)=>score(y).pct>score(x).pct?y:x);out.push(`Best day: ${fmt(best,{weekday:"long",day:"numeric",month:"short"})} with ${score(best).pct}%.`)}
+out.push(`You reached your ${cfg().target} h work target on ${a.target} of ${a.n} day${a.n===1?"":"s"}.`);return out}
+
+const views={
+Today(){const r=day(sel),s=score(sel),n=streak();
+return stepper(fmt(sel,{weekday:"short",day:"numeric",month:"short",year:"numeric"})+(sel===today()?" · Today":""),"day")+
+`<div class="card hero">${orbit(s.pct,"day score")}<div><span class="num">${s.done}/${s.total}</span><small>fixed tasks done</small><span class="num">${s.h} h</span><small>of ${cfg().target} h work target</small><div style="margin-top:8px"><span class="flame">🔥</span> <b>${n}</b> day streak</div></div></div>
+<div class="card"><h2>Daily tasks</h2>${due(sel).map(t=>`<label class="task ${r.done[t.id]?"done":""}"><input type="checkbox" id="c-${t.id}" data-id="${t.id}" ${r.done[t.id]?"checked":""} ${dis()}><span>${esc(t.name)}</span></label>`).join("")}</div>
+<div class="card"><h2>Total work hours</h2><div class="hours">${[...Array(12)].map((_,i)=>`<button id="h-${i+1}" data-a="hr" data-d="${i+1}" class="${r.h===i+1?"on":""}" aria-pressed="${r.h===i+1}" ${dis()}>${i+1}</button>`).join("")}</div><small>Tap the chosen number again to clear it.</small></div>
+<div class="card"><h2>Other things I did</h2>${r.extra.map(x=>`<div class="task ${x.done?"done":""}" style="cursor:default"><input type="checkbox" id="c-${x.id}" data-id="${x.id}" data-x="1" aria-label="${esc(x.n)}" ${x.done?"checked":""} ${dis()}><span style="flex:1;min-width:0">${esc(x.n)}</span><button data-a="delx" data-id="${x.id}" aria-label="Delete">✕</button></div>`).join("")}<form class="add" data-a="addx"><input id="newx" placeholder="e.g. Met a client" maxlength="100" ${dis()}><button class="pri" ${dis()}>Add</button></form></div>
+<div class="card"><h2>Note for the day</h2><textarea id="note" maxlength="1000" placeholder="How did the day go?" ${dis()}>${esc(r.note)}</textarea></div>`},
+Analytics(){const p=periods(),{now:a,before:b}=p;
+const card=(v,l,d)=>`<div class="card"><span class="num">${v}</span><div>${l}</div>${d}</div>`;
+return `<div class="seg">${["week","month"].map(x=>`<button data-a="span" data-t="${x}" class="${span===x?"on":""}">This ${x}</button>`).join("")}</div>
+<div class="card hero">${orbit(a.score,"average score")}<div style="flex:1;min-width:180px">${delta(a.score,b.score,b.n,"%")}<p class="mute">Compared with the same number of days of last ${span}. Today is included.</p></div></div>
+<div class="stats">${card(a.hours+" h","work hours",delta(a.hpd,b.hpd,b.n," h/day"))}${card(a.done,"tasks done",delta(a.dpd,b.dpd,b.n," per day"))}${card(a.perfect,"perfect days",`<small>${b.n?`Last ${span}: ${b.perfect}`:"Score of 100%"}</small>`)}${card(a.ex,"extra tasks",`<small>${b.n?`Last ${span}: ${b.ex}`:"Beyond your daily list"}</small>`)}</div>
+<div class="card"><h2>What this tells you</h2>${insights(p).map(t=>`<p style="margin:6px 0">${esc(t)}</p>`).join("")}</div>
+<div class="card"><h2>Work hours, day by day</h2>${hoursChart(p.cur,p.prev)}<small>Coloured bars are this ${span}, grey bars are last ${span}.</small></div>
+<div class="card"><h2>Each habit</h2>${cfg().tasks.map(t=>{const x=rate(t.id,a.ks),y=rate(t.id,b.ks);return x.n?`<div style="margin-bottom:14px"><div class="row"><span>${esc(t.name)}</span><b>${x.p}%</b></div>${bar(x.p)}<div class="row"><small>${x.c} of ${x.n} days</small><span>${delta(x.p,y.p||0,y.n,"%")}</span></div></div>`:""}).join("")}</div>
+<div class="card"><h2>Score over the last 30 days</h2>${trend()}</div>`},
+History(){const d=date(sel),y=d.getFullYear(),m=d.getMonth(),ks=[...Array(new Date(y,m+1,0).getDate())].map((_,i)=>key(new Date(y,m,i+1))),s=stats(ks);
+return stepper(fmt(sel,{month:"long",year:"numeric"}),"month")+`<div class="card"><div class="cal">${[1,2,3,4,5,6,0].map(i=>`<small>${WD[i].slice(0,2)}</small>`).join("")}${"<span></span>".repeat((new Date(y,m,1).getDay()+6)%7)}${ks.map(k=>{const p=k>today()?0:score(k).pct;return `<button data-a="open" data-k="${k}" style="${p?`background:color-mix(in srgb,var(--a) ${Math.round(p*.45)}%,var(--card))`:""}">${date(k).getDate()}<br><small style="color:var(--fg)">${p?p+"%":"·"}</small></button>`}).join("")}</div><p class="mute">Average ${s.score}% · ${s.hours} work hours. Tap a date to view or edit it.</p></div>`},
+Settings(){return `<div class="card"><h2>Backup</h2><p class="mute">Your data is stored only on this device. Save a backup often. Use it to restore, or to move your data to another device.</p><div class="row" style="justify-content:flex-start"><button data-a="backup">Save backup file</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json,application/json" hidden></div><div class="card"><h2>Daily work hour target</h2><select id="target" ${ready?"":"disabled"}>${[...Array(12)].map((_,i)=>`<option value="${i+1}" ${cfg().target===i+1?"selected":""}>${i+1} hours</option>`).join("")}</select></div>
+<div class="card"><h2>Daily tasks</h2>${cfg().tasks.filter(t=>!t.to).map(t=>`<div class="add"><input id="n-${t.id}" data-rename="${t.id}" value="${esc(t.name)}" maxlength="80" aria-label="Task name"><button data-a="delt" data-id="${t.id}">Remove</button></div>`).join("")}<form class="add" data-a="addt"><input id="newt" placeholder="New daily task" maxlength="80"><button class="pri" ${ready?"":"disabled"}>Add</button></form></div>
+<div class="card"><h2>How the day score works</h2><p>Each daily task counts as one part, and work hours count as one more part. Working half your target gives half of that part. Other things you did are counted as tasks done but do not change the score. A streak counts days with 80% or more.</p></div>`}};
+
+function render(){const f=document.activeElement,fid=f?.id,val=f&&/^(newx|newt|note)$/.test(fid)?f.value:null;
+const view=tab+span,v=$("view");v.className=view!==shown?"anim":"";if(view!==shown)lastPct=0;shown=view;
+$("tabs").innerHTML=["Today","Analytics","History","Settings"].map(t=>`<button data-a="tab" data-t="${t}" class="${t===tab?"on":""}" aria-pressed="${t===tab}">${t}</button>`).join("");
+v.innerHTML=views[tab]();
+const arc=v.querySelector(".arc");if(arc){arc.getBoundingClientRect();arc.style.strokeDashoffset=arc.dataset.to;lastPct=100-arc.dataset.to/4.273}
+if(fid&&$(fid)){$(fid).focus({preventScroll:true});if(val!=null)$(fid).value=val}}
+function party(){if(matchMedia("(prefers-reduced-motion:reduce)").matches)return;for(let i=0;i<70;i++){const e=document.createElement("i");e.className="bit";e.style.cssText=`left:${Math.random()*100}vw;background:var(--${"abc"[i%3]});animation-delay:${Math.random()*.6}s`;document.body.append(e);setTimeout(()=>e.remove(),2800)}}
+function editDay(k,fn){const was=score(k).pct;const id="m-"+k.slice(0,7),m=JSON.parse(JSON.stringify(docs[id]||{d:{}})),r=day(k),c=JSON.parse(JSON.stringify(r));fn(c);m.d[k.slice(8)]=c;docs[id]=m;save(id);if(was<100&&score(k).pct===100)party()}
+function editCfg(fn){const c=JSON.parse(JSON.stringify(cfg()));fn(c);docs.cfg2=c;save("cfg2")}
+document.addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(!b)return;const{a,t,u,id,k,d}=b.dataset;
+if(a==="tab"){tab=t;if(t==="Today")sel=today()}
+else if(a==="span")span=t;
+else if(a==="prev"||a==="next"){const n=a==="next"?1:-1;if(u==="month"){const x=date(sel);sel=key(new Date(x.getFullYear(),x.getMonth()+n,1))}else sel=shift(sel,n)}
+else if(a==="open"){sel=k;tab="Today"}
+else if(!ready)return;
+else if(a==="backup"){const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([JSON.stringify(docs)],{type:"application/json"}));l.download="tracker-backup-"+today()+".json";l.click();setTimeout(()=>URL.revokeObjectURL(l.href),1000);return}
+else if(a==="restore"){$("file").click();return}
+else if(a==="hr")editDay(sel,r=>r.h=r.h===+d?0:+d);
+else if(a==="delx")editDay(sel,r=>r.extra=r.extra.filter(x=>x.id!==id));
+else if(a==="delt"){if(b.textContent!=="Tap again to remove"){b.textContent="Tap again to remove";return}editCfg(c=>{const x=c.tasks.find(x=>x.id===id);x.to=shift(today(),-1)})}
+render()});
+document.addEventListener("submit",e=>{e.preventDefault();if(!ready)return;
+if(e.target.dataset.a==="addx"){const v=$("newx").value.trim();if(!v||sel>today())return;$("newx").value="";editDay(sel,r=>r.extra.push({id:uid(),n:v,done:true}))}
+else{const v=$("newt").value.trim();if(!v)return;$("newt").value="";editCfg(c=>c.tasks.push({id:uid(),name:v,from:today(),to:null}))}
+render()});
+document.addEventListener("change",e=>{const t=e.target;if(!ready)return;
+if(t.id==="file"){const f=t.files[0];if(!f)return;f.text().then(x=>{const d=JSON.parse(x);if(!d||typeof d!=="object"||!Object.keys(d).every(k=>k==="cfg2"||k==="config"||/^m-\d{4}-\d\d$/.test(k)))throw 0;docs=d;save("cfg2");shown="";render()}).catch(()=>$("status").textContent="That is not a tracker backup file.");return}
+if(t.type==="checkbox"){const{id,x}=t.dataset;editDay(sel,r=>{if(x)r.extra.find(v=>v.id===id).done=t.checked;else r.done[id]=t.checked});render()}
+else if(t.id==="note")editDay(sel,r=>r.note=t.value);
+else if(t.id==="target"){editCfg(c=>c.target=+t.value)}
+else if(t.dataset.rename&&t.value.trim())editCfg(c=>c.tasks.find(v=>v.id===t.dataset.rename).name=t.value.trim())});
+function local(){col=null;try{docs=JSON.parse(localStorage.getItem("tracker"))||{}}catch(e){}ready=true;$("status").textContent="Saved on this device";render()}
+render();
+local();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+navigator.storage?.persist?.();
+let opened=today();document.addEventListener("visibilitychange",()=>{if(!document.hidden&&today()!==opened){if(sel===opened)sel=today();opened=today();render()}});
+</script>
+</body></html>
