@@ -64,8 +64,19 @@ nav{padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
 @media(min-width:820px){body{padding-left:220px}nav{width:220px;padding:20px 12px}nav b{font-size:16px;color:var(--fg);padding:0 10px 22px}nav svg{display:inline-block;vertical-align:-5px;margin:0 12px 0 0}main{padding-top:24px}}
 #sub{display:block;color:var(--mute);margin-top:2px}
 #kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin-bottom:14px}#kpis .card{padding:14px 16px}
+
+:root{--glass:#ffffff8c;--shine:#ffffffd9;--rim:#ffffffb3;--g1:#7da2f066;--g2:#b59cf04d;--g3:#6fd3c440}
+:root[data-theme=dark]{--glass:#ffffff0b;--shine:#ffffff24;--rim:#ffffff17;--g1:#5b7fd659;--g2:#8a6ad047;--g3:#3f9c9433}
+body{background:var(--bg);min-height:100vh}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(42% 45% at 18% 12%,var(--g1),transparent 70%),radial-gradient(40% 48% at 92% 38%,var(--g2),transparent 70%),radial-gradient(45% 42% at 45% 95%,var(--g3),transparent 70%)}
+.card,.tiles>div,nav{background:linear-gradient(145deg,var(--shine),transparent 38%),var(--glass);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border-color:var(--rim)}
+.card{box-shadow:inset 0 1px 0 var(--shine),0 18px 40px -24px #0009}
+.item,.item.done,button:not(.pri):not(.on),input:not([type=checkbox]),select,textarea{background-color:var(--glass);border-color:var(--rim)}
+.item.done{background-color:var(--shine)}
+nav button:not(.pri):not(.on){background:none;border-color:transparent}nav button.on{background:var(--shine);border-color:var(--rim)}
+option{background:var(--card);color:var(--fg)}
 @media(max-width:819px){#kpis{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}#kpis .card{flex:0 0 136px;scroll-snap-align:start}#kpis:empty{display:none}}
-@media print{:root,:root[data-theme=dark]{--bg:#fff;--card:#fff;--fg:#000;--mute:#555;--line:#ccc;--soft:#eee;--a:#3f6fd1}nav,header button,.noprint{display:none!important}body{padding:0}#view{display:block}.card{break-inside:avoid;margin-bottom:10px;animation:none}}
+@media print{body::before{display:none}.card,.tiles>div{background:#fff;backdrop-filter:none;box-shadow:none;border-color:#ccc}:root,:root[data-theme=dark]{--bg:#fff;--card:#fff;--fg:#000;--mute:#555;--line:#ccc;--soft:#eee;--a:#3f6fd1}nav,header button,.noprint{display:none!important}body{padding:0}#view{display:block}.card{break-inside:avoid;margin-bottom:10px;animation:none}}
 </style></head><body>
 <nav id="nav"></nav>
 <main><header><div><h1 id="title">Today</h1><span id="sub"></span><small id="status" role="status"></small></div><button id="theme" data-a="theme"></button></header><div id="kpis" class="noprint"></div><div id="view"></div></main>
