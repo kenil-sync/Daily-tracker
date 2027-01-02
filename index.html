@@ -79,9 +79,16 @@ option{background:var(--card);color:var(--fg)}
 @media print{body::before{display:none}.card,.tiles>div{background:#fff;backdrop-filter:none;box-shadow:none;border-color:#ccc}:root,:root[data-theme=dark]{--bg:#fff;--card:#fff;--fg:#000;--mute:#555;--line:#ccc;--soft:#eee;--a:#3f6fd1}nav,header button,.noprint{display:none!important}body{padding:0}#view{display:block}.card{break-inside:avoid;margin-bottom:10px;animation:none}}
 textarea+button{margin-top:8px}.item textarea{margin-top:6px}
 :root{--rgb:63,111,209}:root[data-theme=dark]{--rgb:143,180,245}
+
+body::before{display:none}.card,.tiles>div,nav{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;border-color:var(--line);box-shadow:none}.pri,.on,nav button.on{box-shadow:none}.bar i{background:var(--a)}
+:root[data-theme=dark]{--mute:#aab0bd}:root{--mute:#535a67}
+.item,.item.done,button:not(.pri):not(.on),input:not([type=checkbox]),select,textarea{background-color:var(--soft);border-color:var(--line)}nav button:not(.on){background:none;border-color:transparent}
+summary{cursor:pointer;font-weight:500}.inner{display:grid;gap:12px;margin-top:12px;grid-template-columns:minmax(0,1fr)}details.item{display:block}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:9;display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:8px 14px}
 </style></head><body>
 <nav id="nav"></nav>
 <main><header><div><h1 id="title">Today</h1><span id="sub"></span><small id="status" role="status"></small></div><button id="theme" data-a="theme"></button></header><div id="kpis" class="noprint"></div><div id="view"></div></main>
+<div id="toast" hidden>Deleted <button data-a="undo">Undo</button></div>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
@@ -99,16 +106,19 @@ const store={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(e)
 let docs=store.get("tracker",{}),tab="Today",sel=today(),span="week",shown="",opened=today();
 let timer=store.get("timer",null),theme=store.get("theme2","dark");
 const save=()=>{store.set("tracker",docs);queueSync()};
-function cfg(){const c=docs.cfg2||{};return{target:c.target||6,goals:{wh:36,mh:150,wp:80,mp:10,...c.goals},
+function cfg(){const c=docs.cfg2||{};return{target:c.target||6,th:c.th||[],goals:{wh:36,mh:150,wp:80,mp:10,...c.goals},
  tasks:(c.tasks||[["ex","Morning exercise"],["mw","Morning work"],["nw","Night work"],["en","English speaking practice"]].map(([id,name])=>({id,name,from:"2000-01-01",to:null}))).map(t=>({days:ALL,min:0,...t}))}}
 function editCfg(fn){const c=JSON.parse(JSON.stringify(cfg()));fn(c);docs.cfg2=c;save()}
 const day=k=>({done:{},extra:[],note:"",h:0,t:0,mins:{},mood:0,energy:0,...(docs["m-"+k.slice(0,7)]?.d||{})[k.slice(8)]});
 const todos=()=>docs.todos?.list||[];
 function editTodos(fn){const l=JSON.parse(JSON.stringify(todos()));docs.todos={list:fn(l)||l};save()}
-const due=k=>cfg().tasks.filter(t=>k>=t.from&&(!t.to||k<=t.to)&&t.days.includes(date(k).getDay()));
+const daysOn=(t,k)=>(t.hist||[]).find(h=>k<=h.to)?.days??t.days;
+const targetOn=k=>{const c=cfg();return c.th.find(h=>k<=h.to)?.v??c.target};
+const keepOld=(list,val)=>{const to=shift(today(),-1);if(!list.some(h=>h.to===to))list.push({to,...val})};
+const due=k=>cfg().tasks.filter(t=>k>=t.from&&(!t.to||k<=t.to)&&daysOn(t,k).includes(date(k).getDay()));
 const hours=k=>{const r=day(k);return one(r.h+r.t/60)};
 function firstDay(){let f=today();for(const id in docs){if(!id.startsWith("m-"))continue;for(const d in docs[id].d){const k=id.slice(2)+"-"+d,r=day(k);if(k<f&&(r.h||r.t||r.mood||r.extra.length||Object.values(r.done).some(Boolean)))f=k}}return f}
-function score(k){const r=day(k),a=due(k),done=a.filter(t=>r.done[t.id]).length,h=hours(k);return{done,total:a.length,h,habit:a.length?done/a.length*100:null,pct:Math.round((done+Math.min(h/cfg().target,1))/(a.length+1)*100),
+function score(k){const r=day(k),a=due(k),done=a.filter(t=>r.done[t.id]).length,h=hours(k);return{done,total:a.length,h,habit:a.length?done/a.length*100:null,pct:Math.round((done+Math.min(h/targetOn(k),1))/(a.length+1)*100),
  tasks:done+r.extra.filter(x=>x.done).length+todos().filter(x=>x.done===k).length}}
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const past=keys=>{const f=firstDay(),t=today();return keys.filter(k=>k>=f&&k<=t)};
@@ -138,19 +148,25 @@ const tile=(v,l,d="")=>`<div><span class="num">${v}</span>${l}<br>${d}</div>`;
 const delta=(a,b,n,u)=>{if(!n)return"<small>No earlier data yet</small>";const d=one(a-b);return d?`<small class="${d>0?"up":"down"}">${d>0?"▲":"▼"} ${Math.abs(d)}${u}</small>`:"<small>No change</small>"};
 const dis=()=>sel>today()?"disabled":"";
 
+let editing=null,noteView="rem",mon=today(),undo,toastT;const open=new Set();
+const fold=(k,title,body)=>`<details class="card wide" data-k="${k}" ${open.has(k)?"open":""}><summary>${title}</summary><div class="inner">${body}</div></details>`;
+function keep1(k){undo={k,v:JSON.parse(JSON.stringify(docs[k]??(k==="todos"?{list:[]}:k==="cfg2"?{}:[])))};$("toast").hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$("toast").hidden=true,6000)}
+document.addEventListener("toggle",e=>{const k=e.target.dataset?.k;if(k)e.target.open?open.add(k):open.delete(k)},true);
 const views={
 Today(){const r=day(sel),s=score(sel),t=today();
 const habits=due(sel).map(h=>{const st=habitStreak(h.id).cur;return `<div class="item ${r.done[h.id]?"done":""}"><input type="checkbox" id="h-${esc(h.id)}" data-habit="${esc(h.id)}" aria-label="${esc(h.name)}" ${r.done[h.id]?"checked":""} ${dis()}><div><span class="t">${esc(h.name)}</span><br><small>${h.min?`${r.mins[h.id]||0} of ${h.min} min · `:""}🔥 ${st}</small></div>${h.min?`<button data-a="min" data-v="${esc(h.id)}" ${dis()}>+5 min</button><button data-a="unmin" data-v="${esc(h.id)}" aria-label="Remove 5 minutes" ${dis()}>−</button>`:""}</div>`}).join("");
 const rank={High:0,Medium:1,Low:2};
 const list=todos().filter(x=>x.done===sel||(!x.done&&(x.made<=sel||x.due===sel))).sort((a,b)=>!!a.done-!!b.done||rank[a.p]-rank[b.p]||(a.due||"9").localeCompare(b.due||"9"));
-return stepper(fmt(sel,{weekday:"short",day:"numeric",month:"short",year:"numeric"})+(sel===t?" · Today":""))+
-card("",`<div class="row" style="justify-content:space-around">${ring(s.pct,s.pct+"%")}<div><span class="num">${s.done}/${s.total}</span><small>daily tasks</small><span class="num">${s.h} h</span><small>of ${cfg().target} h target</small><br>🔥 <b>${dayStreak().cur}</b> day streak</div></div>`)+
-card("Work timer",`<div class="timer" id="clock">${timer?clock():"00:00"}</div><div class="row" style="justify-content:center">${timer?`<button class="pri" data-a="stop">Stop and add time</button>`:`<button class="pri" data-a="start" data-v="0" ${sel===t?"":"disabled"}>Start stopwatch</button><button data-a="start" data-v="1500" ${sel===t?"":"disabled"}>25 min focus</button>`}</div><p class="mute">Timed today: ${r.t} min. Add other hours below.</p>${chips("hr",[1,2,3,4,5,6,7,8,9,10,11,12].map(n=>[n,n]),v=>r.h===v,dis())}`)+
-card("Daily tasks",habits||'<p class="mute">No daily tasks on this day.</p>')+
-card("To-do planner",list.map(x=>`<div class="item ${x.done?"done":""}"><input type="checkbox" data-todo="${esc(x.id)}" aria-label="${esc(x.n)}" ${x.done?"checked":""} ${dis()}><div><span class="t">${esc(x.n)}</span><br><small class="${!x.done&&x.due&&x.due<t?"down":""}">${esc(x.p)}${x.due?" · due "+fmt(x.due):""}${!x.done&&x.made<sel?" · carried over":""}</small></div><button data-a="deltodo" data-v="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")+
-`<form class="add" data-f="todo"><input id="todo" placeholder="New to-do" maxlength="100"><select id="pri" aria-label="Priority"><option>High</option><option selected>Medium</option><option>Low</option></select><input type="date" id="due" aria-label="Due date"><button class="pri">Add</button></form>`)+
-card("Other things I did",r.extra.map(x=>`<div class="item"><div>${esc(x.n)}</div><button data-a="delx" data-v="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")+`<form class="add" data-f="extra"><input id="extra" placeholder="e.g. Met a client" maxlength="100" ${dis()}><button class="pri" ${dis()}>Add</button></form>`)+
-card("Daily check-in",`<p>Mood</p>${chips("mood",[[1,"😞"],[2,"😕"],[3,"😐"],[4,"🙂"],[5,"😄"]],v=>r.mood===v,dis())}<p>Energy</p>${chips("energy",[[1,"Very low"],[2,"Low"],[3,"OK"],[4,"High"],[5,"Very high"]],v=>r.energy===v,dis())}<p>Note</p><textarea id="note" maxlength="1000" ${dis()}>${esc(r.note)}</textarea>`)},
+const head=stepper(fmt(sel,{weekday:"short",day:"numeric",month:"short",year:"numeric"})+(sel===t?" · Today":""));
+const summary=card("",`<div class="row" style="justify-content:space-around">${ring(s.pct,s.pct+"%")}<div><span class="num">${s.done}/${s.total}</span><small>daily tasks</small><span class="num">${s.h} h</span><small>of ${targetOn(sel)} h target</small><br>🔥 <b>${dayStreak().cur}</b> day streak</div></div>`,"wide");
+const work=card("Work",`<div class="timer" id="clock">${timer?clock():"00:00"}</div><div class="row" style="justify-content:center">${timer?`<button class="pri" data-a="stop">Stop and add time</button>`:`<button class="pri" data-a="start" data-v="0" ${sel===t?"":"disabled"}>Start stopwatch</button><button data-a="start" data-v="1500" ${sel===t?"":"disabled"}>25 min focus</button>`}</div><p class="mute">Timed today: ${r.t} min. </p><div class="row"><span>Hours added by hand</span><span class="row"><button data-a="hr" data-v="-0.5" aria-label="Less" ${dis()}>−</button><b>${r.h} h</b><button data-a="hr" data-v="0.5" aria-label="More" ${dis()}>+</button></span></div>`);
+const tasks=card("Daily tasks",habits||'<p class="mute">No daily tasks on this day.</p>');
+const planner=card("To-dos",list.map(x=>editing===x.id?`<form class="add item" data-f="edit"><input id="en" value="${esc(x.n)}" maxlength="100" required><select id="ep">${["High","Medium","Low"].map(p=>`<option ${p===x.p?"selected":""}>${p}</option>`).join("")}</select><input type="date" id="ed" value="${esc(x.due)}"><button class="pri">Save</button></form>`:`<div class="item ${x.done?"done":""}"><input type="checkbox" data-todo="${esc(x.id)}" aria-label="${esc(x.n)}" ${x.done?"checked":""} ${dis()}><div><span class="t">${esc(x.n)}</span><br><small class="${!x.done&&x.due&&x.due<t?"down":""}">${esc(x.p)}${x.due?" · due "+fmt(x.due):""}${!x.done&&x.made<sel?" · carried over":""}</small></div><button data-a="edit" data-v="${esc(x.id)}" aria-label="Edit">✎</button><button data-a="deltodo" data-v="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")+
+`<form class="add" data-f="todo"><input id="todo" placeholder="New to-do" maxlength="100"><select id="pri" aria-label="Priority"><option>High</option><option selected>Medium</option><option>Low</option></select><input type="date" id="due" aria-label="Due date"><button class="pri">Add</button></form>`);
+const other=card("Other things I did",r.extra.map(x=>`<div class="item"><div>${esc(x.n)}</div><button data-a="delx" data-v="${esc(x.id)}" aria-label="Delete">✕</button></div>`).join("")+`<form class="add" data-f="extra"><input id="extra" placeholder="e.g. Met a client" maxlength="100" ${dis()}><button class="pri" ${dis()}>Add</button></form>`);
+return head+summary+tasks+planner+work+other+fold("check","Mood, energy and note",`<p>Mood</p>${chips("mood",[[1,"😞"],[2,"😕"],[3,"😐"],[4,"🙂"],[5,"😄"]],v=>r.mood===v,dis())}<p>Energy</p>${chips("energy",[[1,"Very low"],[2,"Low"],[3,"OK"],[4,"High"],[5,"Very high"]],v=>r.energy===v,dis())}<p>Note</p><textarea id="note" maxlength="1000" ${dis()}>${esc(r.note)}</textarea>`)},
+
+Progress(){return fold("goals","Goals, streaks and badges",views.Goals())+fold("rep","Reports and charts",views.Analytics())+fold("hist","History calendar",views.History())},
 
 Goals(){const g=cfg().goals,w=stats(week(today())),m=stats(month(today()));
 const habit=k=>{const ks=past(k);const a=ks.map(x=>score(x).habit).filter(x=>x!==null);return Math.round(avg(a)||0)};
@@ -167,7 +183,7 @@ Analytics(){const t=today(),cur=span==="week"?week(t):month(t),prev=span==="week
 const all=past(allDays()),target=cfg().target;
 const mean=(ks,g)=>{const v=ks.map(g).filter(x=>x!==null);return v.length?Math.round(avg(v)):null};
 const wd=ORDER.map(i=>[WD[i],mean(all.filter(k=>date(k).getDay()===i),k=>score(k).pct)]),known=wd.filter(x=>x[1]!==null).sort((x,y)=>y[1]-x[1]);
-const hi=all.filter(k=>hours(k)>=target),lo=all.filter(k=>hours(k)<target);
+const hi=all.filter(k=>hours(k)>=targetOn(k)),lo=all.filter(k=>hours(k)<targetOn(k));
 const good=all.filter(k=>day(k).mood>=4),low=all.filter(k=>day(k).mood&&day(k).mood<=3);
 const en=all.filter(k=>day(k).energy>=4),el=all.filter(k=>day(k).energy&&day(k).energy<=3);
 const cmp=(l1,a1,l2,a2,g,u)=>[[l1,a1],[l2,a2]].map(([l,ks])=>{const v=mean(ks,g);return `<div class="row"><span>${l} <small>(${ks.length} days)</small></span><b>${v===null?"–":v+u}</b></div>${bar(v||0)}`}).join("");
@@ -184,20 +200,20 @@ card("Best and weakest weekdays",wd.map(([l,v])=>`<div class="row"><span>${l}</s
 card("Work hours and habits",`<p class="mute">Habit completion on days you did or did not reach ${target} h.</p>${cmp("Reached target",hi,"Below target",lo,k=>score(k).habit,"%")}`)+
 card("Mood, energy and results",`<p class="mute">Average day score.</p>${cmp("Good mood",good,"Other moods",low,k=>score(k).pct,"%")}${cmp("High energy",en,"Lower energy",el,k=>score(k).pct,"%")}<small>These show patterns, not causes. They get more reliable after 2 to 3 weeks.</small>`)},
 
-History(){const ks=month(sel),s=stats(ks),d=date(ks[0]);return stepper(fmt(sel,{month:"long",year:"numeric"}))+card("",`<div class="cal">${ORDER.map(i=>`<small>${WD[i].slice(0,2)}</small>`).join("")}${"<span></span>".repeat((d.getDay()+6)%7)}${ks.map(k=>{const p=k>today()?0:score(k).pct;return `<button data-a="open" data-v="${k}" style="${p?`background:rgba(var(--rgb),${(p*.004).toFixed(2)})`:""}">${date(k).getDate()}<br><small style="color:var(--fg)">${p?p+"%":"·"}</small></button>`}).join("")}</div><p class="mute">Average ${s.score}% · ${s.hours} work hours. Tap a date to open it.</p>`,"wide")},
+History(){const ks=month(mon),s=stats(ks),d=date(ks[0]);return stepper(fmt(mon,{month:"long",year:"numeric"})).replaceAll('"step"','"mstep"')+card("",`<div class="cal">${ORDER.map(i=>`<small>${WD[i].slice(0,2)}</small>`).join("")}${"<span></span>".repeat((d.getDay()+6)%7)}${ks.map(k=>{const p=k>today()?0:score(k).pct;return `<button data-a="open" data-v="${k}" style="${p?`background:rgba(var(--rgb),${(p*.004).toFixed(2)})`:""}">${date(k).getDate()}<br><small style="color:var(--fg)">${p?p+"%":"·"}</small></button>`}).join("")}</div><p class="mute">Average ${s.score}% · ${s.hours} work hours. Tap a date to open it.</p>`,"wide")},
 
 Notes(){const notes=docs.notes||[],rem=[...(docs.rem||[])].sort((a,b)=>a.done-b.done||a.at.localeCompare(b.at));
-return card("Reminders",`<form class="add" data-f="rem"><input id="rname" placeholder="Remind me to…" maxlength="120" required><input type="datetime-local" id="rat" aria-label="Date and time" required><button class="pri">Add reminder</button></form>`+
+const sw=card("",chips("nv",[["rem","Reminders"],["note","Notes"]],v=>v===noteView),"wide");
+return sw+(noteView==="rem"?card("Reminders",`<form class="add" data-f="rem"><input id="rname" placeholder="Remind me to…" maxlength="120" required><input type="datetime-local" id="rat" aria-label="Date and time" required><select id="rrep" aria-label="Repeat"><option value="0">Once</option><option value="1">Daily</option><option value="7">Weekly</option></select><button class="pri">Add reminder</button></form>`+
 '<p class="mute">Reminders reach your phone through ntfy once you are logged in and your topic is saved in Settings.</p>'+
-(rem.map(r=>`<div class="item ${r.done?"done":""}"><input type="checkbox" data-rem="${esc(r.id)}" aria-label="${esc(r.n)}" ${r.done?"checked":""}><div><span class="t">${esc(r.n)}</span><br><small class="${!r.done&&new Date(r.at)<new Date()?"down":""}">${when(r.at)}${!r.done&&new Date(r.at)<new Date()?" · overdue":""}</small></div><button data-a="delrem" data-v="${esc(r.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No reminders yet.</p>'))+
-card("Notes",`<form data-f="note"><input id="ntitle" placeholder="Title" maxlength="80" style="width:100%"><textarea id="ntext" placeholder="Write your note…" maxlength="3000" style="margin-top:8px"></textarea><button class="pri">Save note</button></form>`+
-(notes.map(n=>`<div class="item"><div><b>${esc(n.title)}</b> <small>${fmt(n.made)}</small><textarea data-note="${esc(n.id)}" maxlength="3000" aria-label="${esc(n.title)}">${esc(n.text)}</textarea></div><button data-a="delnote" data-v="${esc(n.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No notes yet.</p>'))},
+(rem.map(r=>`<div class="item ${r.done?"done":""}"><input type="checkbox" data-rem="${esc(r.id)}" aria-label="${esc(r.n)}" ${r.done?"checked":""}><div><span class="t">${esc(r.n)}</span><br><small class="${!r.done&&new Date(r.at)<new Date()?"down":""}">${when(r.at)}${r.every?r.every==1?" · daily":" · weekly":""}${!r.done&&new Date(r.at)<new Date()?" · overdue":""}</small></div><button data-a="delrem" data-v="${esc(r.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No reminders yet.</p>'),"wide"):card("Notes",`<form data-f="note"><input id="ntitle" placeholder="Title" maxlength="80" style="width:100%"><textarea id="ntext" placeholder="Write your note…" maxlength="3000" style="margin-top:8px"></textarea><button class="pri">Save note</button></form>`+
+(notes.map(n=>`<div class="item"><div><b>${esc(n.title)}</b> <small>${fmt(n.made)}</small><textarea data-note="${esc(n.id)}" maxlength="3000" aria-label="${esc(n.title)}">${esc(n.text)}</textarea></div><button data-a="delnote" data-v="${esc(n.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No notes yet.</p>'),"wide"))},
 
 Settings(){const n=docs.notify||{};
 const sync=card("Sync between devices",session?`<p>Logged in as <b>${esc(session.email)}</b></p><div class="row left"><button data-a="syncnow">Sync now</button><button data-a="logout">Log out</button></div>`:`<form class="add" data-f="login"><input id="email" type="email" placeholder="Email" autocomplete="username" required><input id="pass" type="password" placeholder="Password" autocomplete="current-password" required style="flex:1;min-width:140px"><button class="pri">Log in</button></form><p class="mute">Use the login you created in Supabase.</p>`);
 const notif=card("Phone notifications",`<p><label>ntfy topic name<br><input data-ntf="topic" value="${esc(n.topic||"")}" maxlength="64" pattern="[-_A-Za-z0-9]+" autocapitalize="off" autocomplete="off" style="width:100%"></label></p><div class="row left"><label>To-dos due <input type="time" data-ntf="todo" value="${esc(n.todo||"09:00")}"></label><label>Nightly summary <input type="time" data-ntf="summary" value="${esc(n.summary||"00:00")}"></label></div><p><button data-a="testpush" ${session?"":"disabled"}>Send test notification</button></p><p class="mute">Log in first. Times are India time.</p>`);
-return sync+notif+card("Daily tasks",cfg().tasks.filter(t=>!t.to).map(t=>{const id=esc(t.id);return `<div class="item" style="display:block"><div class="row" style="flex-wrap:nowrap"><input data-name="${id}" value="${esc(t.name)}" maxlength="80" style="flex:1;min-width:0" aria-label="Task name"><button data-a="delt" data-v="${id}">Remove</button></div><p><label>Minutes target <input type="number" min="0" max="600" data-min="${id}" value="${+t.min}" style="width:80px"></label> <small>0 means just a tick</small></p><p><label>Notify at <input type="time" data-at="${id}" value="${esc(t.at||"")}"></label> <small>Leave empty for none</small></p>${chips("wd",ORDER.map(i=>[i,WD[i]]),v=>t.days.includes(v),`data-t="${id}"`)}</div>`}).join("")+`<form class="add" data-f="habit"><input id="habit" placeholder="New daily task" maxlength="80"><button class="pri">Add</button></form>`,"wide")+
-card("Daily work target",`<label>Hours <input type="number" min="1" max="16" id="target" value="${+cfg().target}" style="width:80px"></label>`)+
+return card("Daily tasks",cfg().tasks.filter(t=>!t.to).map(t=>{const id=esc(t.id);return `<details class="item" data-k="t-${id}" ${open.has("t-"+t.id)?"open":""}><summary>${esc(t.name)}</summary><div class="row" style="flex-wrap:nowrap;margin-top:8px"><input data-name="${id}" value="${esc(t.name)}" maxlength="80" style="flex:1;min-width:0" aria-label="Task name"><button data-a="delt" data-v="${id}">Remove</button></div><p><label>Minutes target <input type="number" min="0" max="600" data-min="${id}" value="${+t.min}" style="width:80px"></label> <small>0 means just a tick</small></p><p><label>Notify at <input type="time" data-at="${id}" value="${esc(t.at||"")}"></label> <small>Leave empty for none</small></p>${chips("wd",ORDER.map(i=>[i,WD[i]]),v=>t.days.includes(v),`data-t="${id}"`)}</details>`}).join("")+`<form class="add" data-f="habit"><input id="habit" placeholder="New daily task" maxlength="80"><button class="pri">Add</button></form>`,"wide")+
+card("Daily work target",`<label>Hours <input type="number" min="1" max="16" id="target" value="${+cfg().target}" style="width:80px"></label>`)+sync+notif+
 card("Backup",`<p class="mute">Keep an extra copy of your data. Save a backup now and then.</p><div class="row left"><button data-a="backup">Save backup file</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)}};
 const when=at=>new Date(at).toLocaleString("en-IN",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
 function checkReminders(){const now=new Date(),due=(docs.rem||[]).filter(r=>!r.done&&!r.fired&&new Date(r.at)<=now);if(!due.length)return;
@@ -207,15 +223,15 @@ setInterval(checkReminders,15000);
 function allDays(){const a=[];for(let k=firstDay();k<=today();k=shift(k,1))a.push(k);return a}
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICON={Today:svg("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),Goals:svg("M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z"),Analytics:svg("M4 20V11M10 20V4M16 20v-7M21 20H3"),Notes:svg("M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7"),History:svg("M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"),Settings:svg("M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4")};
-const SUB={Today:"What you planned, what is done and how long you worked.",Goals:"Your targets, streaks and badges.",Analytics:"How this period compares with the last one.",History:"Every day at a glance.",Notes:"Things to remember, and reminders with a time.",Settings:"Your tasks, targets and backup."};
+const SUB={Progress:"Your week, goals and history.",Today:"What you planned, what is done and how long you worked.",Goals:"Your targets, streaks and badges.",Analytics:"How this period compares with the last one.",History:"Every day at a glance.",Notes:"Things to remember, and reminders with a time.",Settings:"Your tasks, targets and backup."};
 function kpis(){const s=score(today()),w=stats(week(today())),open=todos().filter(x=>!x.done).length;
-return [["Today",s.pct+"%","day score"],["Streak",dayStreak().cur,"days at 80% or more"],["Open to-dos",open,"not done yet"],["Work today",s.h+" h","of "+cfg().target+" h target"],["This week",w.hours+" h","work hours"]].map(([a,b,c])=>card("",`<small>${a}</small><span class="num">${b}</span><small>${c}</small>`)).join("")}
+return [["This week",stats(week(today())).score+"%","average score"],["Hours",w.hours,"this week"],["Streak",dayStreak().cur,"days"]].map(([a,b,c])=>card("",`<small>${a}</small><span class="num">${b}</span><small>${c}</small>`)).join("")}
 function render(){document.documentElement.dataset.theme=theme;document.querySelector("meta[name=theme-color]").content=theme==="dark"?"#17181c":"#f3f4f6";$("theme").textContent=theme==="dark"?"☀ Light":"☾ Dark";
- const f=document.activeElement?.id,keep={};["todo","pri","due","extra","habit","ntitle","ntext","rname","rat","email","pass"].forEach(i=>{if($(i))keep[i]=$(i).value});
+ const f=document.activeElement?.id,keep={};["todo","pri","due","extra","habit","ntitle","ntext","rname","rat","rrep","email","pass"].forEach(i=>{if($(i))keep[i]=$(i).value});
  const y=scrollY,id=tab+span;$("view").className=id===shown?"still":"";shown=id;
- $("nav").style.gridTemplateColumns="repeat(6,1fr)";
- $("nav").innerHTML="<b>My daily tracker</b>"+Object.keys(views).map(t=>`<button data-a="tab" data-v="${t}" class="${t===tab?"on":""}"><i>${ICON[t]}</i>${t}</button>`).join("");
- $("title").textContent=tab;$("sub").textContent=SUB[tab];$("kpis").innerHTML=tab==="Today"||tab==="Goals"?kpis():"";$("view").innerHTML=views[tab]();
+ $("nav").style.gridTemplateColumns="repeat(4,1fr)";
+ $("nav").innerHTML="<b>My daily tracker</b>"+["Today","Progress","Notes","Settings"].map(t=>`<button data-a="tab" data-v="${t}" class="${t===tab?"on":""}"><i>${ICON[t]||ICON.Analytics}</i>${t}</button>`).join("");
+ $("title").textContent=tab;$("sub").textContent=SUB[tab];$("kpis").innerHTML=tab==="Progress"?kpis():"";$("view").innerHTML=views[tab]();
  for(const i in keep)if($(i))$(i).value=keep[i];
  if(f&&$(f))$(f).focus({preventScroll:true});scrollTo(0,y)}
 function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
@@ -225,38 +241,44 @@ function csv(){const cur=span==="week"?week(today()):month(today());const q=v=>{
 document.addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(!b)return;const{a,v,t}=b.dataset;$("status").textContent="";
  if(a==="tab"){tab=v;if(v==="Today")sel=today();scrollTo(0,0)}
  else if(a==="theme"){theme=theme==="dark"?"light":"dark";store.set("theme2",theme)}
- else if(a==="step"){if(tab==="History"){const d=date(sel);sel=key(new Date(d.getFullYear(),d.getMonth()+ +v,1))}else sel=shift(sel,+v)}
+ else if(a==="step"){sel=shift(sel,+v)}
+ else if(a==="mstep"){const d=date(mon);mon=key(new Date(d.getFullYear(),d.getMonth()+ +v,1))}
+ else if(a==="edit")editing=v;
+ else if(a==="nv")noteView=v;
+ else if(a==="undo"){docs[undo.k]=undo.v;save();$("toast").hidden=true}
  else if(a==="open"){sel=v;tab="Today"}
  else if(a==="span")span=v;
  else if(a==="start"){timer={start:Date.now(),limit:+v,day:today()};store.set("timer",timer)}
  else if(a==="stop")stopTimer();
- else if(a==="hr"||a==="mood"||a==="energy"){const f=a==="hr"?"h":a;editDay(sel,r=>r[f]=r[f]===+v?0:+v)}
+ else if(a==="hr")editDay(sel,r=>r.h=Math.min(16,Math.max(0,r.h+ +v)));
+ else if(a==="mood"||a==="energy"){const f=a;editDay(sel,r=>r[f]=r[f]===+v?0:+v)}
  else if(a==="min"||a==="unmin"){const h=cfg().tasks.find(x=>x.id===v);editDay(sel,r=>{r.mins[v]=Math.max(0,(r.mins[v]||0)+(a==="min"?5:-5));r.done[v]=r.mins[v]>=h.min})}
- else if(a==="delx")editDay(sel,r=>r.extra=r.extra.filter(x=>x.id!==v));
- else if(a==="deltodo")editTodos(l=>l.filter(x=>x.id!==v));
- else if(a==="wd")editCfg(c=>{const x=c.tasks.find(x=>x.id===t);x.days=x.days.includes(+v)?x.days.filter(d=>d!==+v):[...x.days,+v]});
- else if(a==="delt"){if(b.textContent!=="Tap again"){b.textContent="Tap again";return}editCfg(c=>c.tasks.find(x=>x.id===v).to=shift(today(),-1))}
+ else if(a==="delx")keep1("m-"+sel.slice(0,7)),editDay(sel,r=>r.extra=r.extra.filter(x=>x.id!==v));
+ else if(a==="deltodo")keep1("todos"),editTodos(l=>l.filter(x=>x.id!==v));
+ else if(a==="wd")editCfg(c=>{const x=c.tasks.find(x=>x.id===t);keepOld(x.hist||=[],{days:x.days});x.days=x.days.includes(+v)?x.days.filter(d=>d!==+v):[...x.days,+v]});
+ else if(a==="delt"){keep1("cfg2");editCfg(c=>c.tasks.find(x=>x.id===v).to=shift(today(),-1))}
  else if(a==="csv"){csv();return}
  else if(a==="syncnow"){sync(true);return}
  else if(a==="logout"){logout();}
  else if(a==="testpush"){testPush();return}
- else if(a==="delrem")docs.rem=docs.rem.filter(x=>x.id!==v),save();
- else if(a==="delnote"){if(b.textContent!=="Tap again"){b.textContent="Tap again";return}docs.notes=docs.notes.filter(x=>x.id!==v);save()}
+ else if(a==="delrem")keep1("rem"),docs.rem=docs.rem.filter(x=>x.id!==v),save();
+ else if(a==="delnote"){keep1("notes");docs.notes=docs.notes.filter(x=>x.id!==v);save()}
  else if(a==="pdf"){print();return}
  else if(a==="backup"){download(`tracker-backup-${today()}.json`,JSON.stringify(docs),"application/json");return}
  else if(a==="restore"){$("file").click();return}
  render()});
 document.addEventListener("submit",e=>{e.preventDefault();const f=e.target.dataset.f;
  if(f==="login"){login($("email").value.trim(),$("pass").value);return}
- if(f==="rem"){const n=$("rname").value.trim(),at=$("rat").value;if(!n||!at)return;$("rname").value=$("rat").value="";(docs.rem||=[]).push({id:uid(),n,at,done:false});save();render();return}
+ if(f==="rem"){const n=$("rname").value.trim(),at=$("rat").value;if(!n||!at)return;$("rname").value=$("rat").value="";(docs.rem||=[]).push({id:uid(),n,at,done:false,every:+$("rrep").value});save();render();return}
  if(f==="note"){const text=$("ntext").value.trim(),title=$("ntitle").value.trim()||text.slice(0,30);if(!title)return;$("ntitle").value=$("ntext").value="";(docs.notes||=[]).unshift({id:uid(),title,text,made:today()});save();render();return}
+ if(f==="edit"){const n=$("en").value.trim();if(n)editTodos(l=>{Object.assign(l.find(x=>x.id===editing),{n,p:$("ep").value,due:$("ed").value})});editing=null;render();return}
  const el=$(f),v=el.value.trim();if(!v)return;el.value="";
  if(f==="todo"){const p=$("pri").value,d=$("due").value;$("due").value="";editTodos(l=>{l.push({id:uid(),n:v,p,due:d,made:sel,done:null})})}
  else if(f==="extra")editDay(sel,r=>r.extra.push({id:uid(),n:v,done:true}));
  else editCfg(c=>c.tasks.push({id:uid(),name:v,from:today(),to:null,days:ALL,min:0}));
  render()});
 document.addEventListener("change",e=>{const t=e.target,d=t.dataset,n=Math.max(0,+t.value||0);
- if(d.rem){docs.rem.find(x=>x.id===d.rem).done=t.checked;save();render()}
+ if(d.rem){const x=docs.rem.find(x=>x.id===d.rem);if(t.checked&&x.every){const n=new Date(x.at);do n.setDate(n.getDate()+ +x.every);while(n<=new Date());x.at=key(n)+"T"+pad(n.getHours())+":"+pad(n.getMinutes());x.id=uid();x.fired=false}else x.done=t.checked;save();render()}
  else if(d.note){docs.notes.find(x=>x.id===d.note).text=t.value;save()}
  else if(d.habit){editDay(sel,r=>r.done[d.habit]=t.checked);render()}
  else if(d.todo){editTodos(l=>{l.find(x=>x.id===d.todo).done=t.checked?sel:null});render()}
@@ -266,8 +288,8 @@ document.addEventListener("change",e=>{const t=e.target,d=t.dataset,n=Math.max(0
  else if(d.ntf){docs.notify={...docs.notify,[d.ntf]:t.value.trim()};save()}
  else if(d.min)editCfg(c=>c.tasks.find(x=>x.id===d.min).min=n);
  else if(d.name&&t.value.trim())editCfg(c=>c.tasks.find(x=>x.id===d.name).name=t.value.trim());
- else if(t.id==="target")editCfg(c=>c.target=n||6);
- else if(t.id==="file"&&t.files[0])t.files[0].text().then(x=>{const j=JSON.parse(x);if(!j||typeof j!=="object"||!Object.keys(j).every(k=>/^(cfg2|config|todos|notes|rem|notify|m-\d{4}-\d\d)$/.test(k)))throw 0;docs=j;save();render();$("status").textContent="Backup restored"}).catch(()=>$("status").textContent="That is not a tracker backup file.")});
+ else if(t.id==="target")editCfg(c=>{keepOld(c.th,{v:c.target});c.target=n||6});
+ else if(t.id==="file"&&t.files[0])t.files[0].text().then(x=>{const j=JSON.parse(x);if(!j||typeof j!=="object"||!Object.keys(j).every(k=>/^(cfg2|config|todos|notes|rem|notify|m-\d{4}-\d\d)$/.test(k)))throw 0;if(!confirm("Replace all current data with this backup?"))return;docs=j;save();render();$("status").textContent="Backup restored"}).catch(()=>$("status").textContent="That is not a tracker backup file.")});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&today()!==opened){if(sel===opened)sel=today();opened=today();render()}});
 addEventListener("storage",()=>{docs=store.get("tracker",{});timer=store.get("timer",null);render()});
 /* ---------- sync ---------- */
