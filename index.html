@@ -55,7 +55,7 @@ h1{font-size:28px;font-weight:300;letter-spacing:-.01em}h2{font-weight:500}
 input[type=checkbox]{appearance:none;width:22px;height:22px;border:1.5px solid var(--mute);border-radius:50%;background:none;display:grid;place-content:center;cursor:pointer}
 input[type=checkbox]:checked{background:var(--good);border-color:var(--good)}input[type=checkbox]:checked::after{content:"✓";color:var(--bg);font-size:13px;font-weight:700}
 .ring div,.timer{font-weight:300}.timer{font-size:52px;letter-spacing:.04em;font-family:ui-monospace,"SF Mono",Consolas,monospace}
-.bar{height:6px}.bar i{background:linear-gradient(90deg,color-mix(in srgb,var(--a) 45%,transparent),var(--a))}
+.bar{height:6px}.bar i{background:linear-gradient(90deg,rgba(var(--rgb),.45),var(--a))}
 .heat{grid-template-rows:repeat(7,12px);grid-auto-columns:12px}.heat i{border-radius:3px}
 nav{background:var(--side);border-color:var(--line)}nav button{background:none;border:1px solid transparent;border-radius:12px;color:var(--mute);box-shadow:none}
 nav button.on{background:var(--soft);color:var(--fg);border-color:var(--edge);box-shadow:0 0 14px var(--glow)}
@@ -78,6 +78,7 @@ option{background:var(--card);color:var(--fg)}
 @media(max-width:819px){#kpis{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}#kpis .card{flex:0 0 136px;scroll-snap-align:start}#kpis:empty{display:none}}
 @media print{body::before{display:none}.card,.tiles>div{background:#fff;backdrop-filter:none;box-shadow:none;border-color:#ccc}:root,:root[data-theme=dark]{--bg:#fff;--card:#fff;--fg:#000;--mute:#555;--line:#ccc;--soft:#eee;--a:#3f6fd1}nav,header button,.noprint{display:none!important}body{padding:0}#view{display:block}.card{break-inside:avoid;margin-bottom:10px;animation:none}}
 textarea+button{margin-top:8px}.item textarea{margin-top:6px}
+:root{--rgb:63,111,209}:root[data-theme=dark]{--rgb:143,180,245}
 </style></head><body>
 <nav id="nav"></nav>
 <main><header><div><h1 id="title">Today</h1><span id="sub"></span><small id="status" role="status"></small></div><button id="theme" data-a="theme"></button></header><div id="kpis" class="noprint"></div><div id="view"></div></main>
@@ -97,7 +98,7 @@ const store={get(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch(e)
 
 let docs=store.get("tracker",{}),tab="Today",sel=today(),span="week",shown="",opened=today();
 let timer=store.get("timer",null),theme=store.get("theme2","dark");
-const save=()=>store.set("tracker",docs);
+const save=()=>{store.set("tracker",docs);queueSync()};
 function cfg(){const c=docs.cfg2||{};return{target:c.target||6,goals:{wh:36,mh:150,wp:80,mp:10,...c.goals},
  tasks:(c.tasks||[["ex","Morning exercise"],["mw","Morning work"],["nw","Night work"],["en","English speaking practice"]].map(([id,name])=>({id,name,from:"2000-01-01",to:null}))).map(t=>({days:ALL,min:0,...t}))}}
 function editCfg(fn){const c=JSON.parse(JSON.stringify(cfg()));fn(c);docs.cfg2=c;save()}
@@ -173,7 +174,7 @@ const cmp=(l1,a1,l2,a2,g,u)=>[[l1,a1],[l2,a2]].map(([l,ks])=>{const v=mean(ks,g)
 const len=Math.max(cur.length,prev.length),step=600/len,max=Math.max(target,...cur.concat(prev).map(hours),1),y=v=>v/max*125;
 let c="";for(let i=0;i<len;i++){const v=cur[i]?hours(cur[i]):0,p=prev[i]?hours(prev[i]):0,x=i*step;c+=`<rect x="${x+step*.14}" y="${145-y(p)}" width="${step*.34}" height="${y(p)}" style="fill:var(--mute);opacity:.3"/><rect x="${x+step*.52}" y="${145-y(v)}" width="${step*.34}" height="${y(v)}" style="fill:var(--a)"><title>${v} h</title></rect>`;if(span==="week"||i%5===0)c+=`<text x="${x+step/2}" y="162" text-anchor="middle">${span==="week"?WD[date(cur[i]).getDay()]:i+1}</text>`}
 const yr=date(t).getFullYear(),jan=yr+"-01-01",f=firstDay(),start=shift(jan,-((date(jan).getDay()+6)%7));
-let heat="";for(let k=start;k<=yr+"-12-31";k=shift(k,1)){const on=k>=f&&k<=t,p=on?score(k).pct:0;heat+=`<i title="${k}${on?": "+p+"%":""}" style="${k<jan?"visibility:hidden":p?`background:color-mix(in srgb,var(--a) ${20+p*.8}%,var(--soft))`:""}"></i>`}
+let heat="";for(let k=start;k<=yr+"-12-31";k=shift(k,1)){const on=k>=f&&k<=t,p=on?score(k).pct:0;heat+=`<i title="${k}${on?": "+p+"%":""}" style="${k<jan?"visibility:hidden":p?`background:rgba(var(--rgb),${(.2+p*.008).toFixed(2)})`:""}"></i>`}
 return card("",`<div class="row">${chips("span",[["week","This week"],["month","This month"]],v=>v===span)}<div class="chips"><button data-a="csv">Download Excel (CSV)</button><button data-a="pdf">Save as PDF</button></div></div>`,"wide noprint")+
 card(`${span==="week"?"Weekly":"Monthly"} report · ${fmt(cur[0])} – ${fmt(cur.at(-1))}`,`<div class="tiles">${tile(a.score+"%","average score",delta(a.score,b.score,b.n,"%"))}${tile(a.hours+" h","work hours",delta(a.hpd,b.hpd,b.n," h/day"))}${tile(a.tasks,"tasks done",delta(a.tasks,b.tasks,b.n,""))}${tile(a.perfect,"perfect days",delta(a.perfect,b.perfect,b.n,""))}</div><p class="mute">Compared with the same number of days last ${span}.</p>`,"wide")+
 card("Work hours",`<svg class="chart" viewBox="0 0 600 168" role="img" aria-label="Work hours per day">${c}</svg><small>Blue is this ${span}, grey is last ${span}.</small>`)+
@@ -183,24 +184,24 @@ card("Best and weakest weekdays",wd.map(([l,v])=>`<div class="row"><span>${l}</s
 card("Work hours and habits",`<p class="mute">Habit completion on days you did or did not reach ${target} h.</p>${cmp("Reached target",hi,"Below target",lo,k=>score(k).habit,"%")}`)+
 card("Mood, energy and results",`<p class="mute">Average day score.</p>${cmp("Good mood",good,"Other moods",low,k=>score(k).pct,"%")}${cmp("High energy",en,"Lower energy",el,k=>score(k).pct,"%")}<small>These show patterns, not causes. They get more reliable after 2 to 3 weeks.</small>`)},
 
-History(){const ks=month(sel),s=stats(ks),d=date(ks[0]);return stepper(fmt(sel,{month:"long",year:"numeric"}))+card("",`<div class="cal">${ORDER.map(i=>`<small>${WD[i].slice(0,2)}</small>`).join("")}${"<span></span>".repeat((d.getDay()+6)%7)}${ks.map(k=>{const p=k>today()?0:score(k).pct;return `<button data-a="open" data-v="${k}" style="${p?`background:color-mix(in srgb,var(--a) ${Math.round(p*.4)}%,var(--card))`:""}">${date(k).getDate()}<br><small style="color:var(--fg)">${p?p+"%":"·"}</small></button>`}).join("")}</div><p class="mute">Average ${s.score}% · ${s.hours} work hours. Tap a date to open it.</p>`,"wide")},
+History(){const ks=month(sel),s=stats(ks),d=date(ks[0]);return stepper(fmt(sel,{month:"long",year:"numeric"}))+card("",`<div class="cal">${ORDER.map(i=>`<small>${WD[i].slice(0,2)}</small>`).join("")}${"<span></span>".repeat((d.getDay()+6)%7)}${ks.map(k=>{const p=k>today()?0:score(k).pct;return `<button data-a="open" data-v="${k}" style="${p?`background:rgba(var(--rgb),${(p*.004).toFixed(2)})`:""}">${date(k).getDate()}<br><small style="color:var(--fg)">${p?p+"%":"·"}</small></button>`}).join("")}</div><p class="mute">Average ${s.score}% · ${s.hours} work hours. Tap a date to open it.</p>`,"wide")},
 
 Notes(){const notes=docs.notes||[],rem=[...(docs.rem||[])].sort((a,b)=>a.done-b.done||a.at.localeCompare(b.at));
-const perm="Notification" in window?Notification.permission:"unsupported";
 return card("Reminders",`<form class="add" data-f="rem"><input id="rname" placeholder="Remind me to…" maxlength="120" required><input type="datetime-local" id="rat" aria-label="Date and time" required><button class="pri">Add reminder</button></form>`+
-(perm==="default"?'<p><button data-a="allow">Turn on notifications</button></p>':perm==="denied"?'<p class="down">Notifications are blocked. Allow them in your browser settings for this site.</p>':"")+
-'<p class="mute">The app can only alert you while it is open. For an alert when it is closed, tap Add to Calendar and save the event.</p>'+
-(rem.map(r=>`<div class="item ${r.done?"done":""}"><input type="checkbox" data-rem="${esc(r.id)}" aria-label="${esc(r.n)}" ${r.done?"checked":""}><div><span class="t">${esc(r.n)}</span><br><small class="${!r.done&&new Date(r.at)<new Date()?"down":""}">${when(r.at)}${!r.done&&new Date(r.at)<new Date()?" · overdue":""}</small><br>${r.done?"":`<a href="${esc(calLink(r))}" target="_blank" rel="noopener" style="color:var(--a)">Add to Calendar</a>`}</div><button data-a="delrem" data-v="${esc(r.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No reminders yet.</p>'))+
+'<p class="mute">Reminders reach your phone through ntfy once you are logged in and your topic is saved in Settings.</p>'+
+(rem.map(r=>`<div class="item ${r.done?"done":""}"><input type="checkbox" data-rem="${esc(r.id)}" aria-label="${esc(r.n)}" ${r.done?"checked":""}><div><span class="t">${esc(r.n)}</span><br><small class="${!r.done&&new Date(r.at)<new Date()?"down":""}">${when(r.at)}${!r.done&&new Date(r.at)<new Date()?" · overdue":""}</small></div><button data-a="delrem" data-v="${esc(r.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No reminders yet.</p>'))+
 card("Notes",`<form data-f="note"><input id="ntitle" placeholder="Title" maxlength="80" style="width:100%"><textarea id="ntext" placeholder="Write your note…" maxlength="3000" style="margin-top:8px"></textarea><button class="pri">Save note</button></form>`+
 (notes.map(n=>`<div class="item"><div><b>${esc(n.title)}</b> <small>${fmt(n.made)}</small><textarea data-note="${esc(n.id)}" maxlength="3000" aria-label="${esc(n.title)}">${esc(n.text)}</textarea></div><button data-a="delnote" data-v="${esc(n.id)}" aria-label="Delete">✕</button></div>`).join("")||'<p class="mute">No notes yet.</p>'))},
 
-Settings(){return card("Daily tasks",cfg().tasks.filter(t=>!t.to).map(t=>{const id=esc(t.id);return `<div class="item" style="display:block"><div class="row" style="flex-wrap:nowrap"><input data-name="${id}" value="${esc(t.name)}" maxlength="80" style="flex:1;min-width:0" aria-label="Task name"><button data-a="delt" data-v="${id}">Remove</button></div><p><label>Minutes target <input type="number" min="0" max="600" data-min="${id}" value="${+t.min}" style="width:80px"></label> <small>0 means just a tick</small></p>${chips("wd",ORDER.map(i=>[i,WD[i]]),v=>t.days.includes(v),`data-t="${id}"`)}</div>`}).join("")+`<form class="add" data-f="habit"><input id="habit" placeholder="New daily task" maxlength="80"><button class="pri">Add</button></form>`,"wide")+
+Settings(){const n=docs.notify||{};
+const sync=card("Sync between devices",session?`<p>Logged in as <b>${esc(session.email)}</b></p><div class="row left"><button data-a="syncnow">Sync now</button><button data-a="logout">Log out</button></div>`:`<form class="add" data-f="login"><input id="email" type="email" placeholder="Email" autocomplete="username" required><input id="pass" type="password" placeholder="Password" autocomplete="current-password" required style="flex:1;min-width:140px"><button class="pri">Log in</button></form><p class="mute">Use the login you created in Supabase.</p>`);
+const notif=card("Phone notifications",`<p><label>ntfy topic name<br><input data-ntf="topic" value="${esc(n.topic||"")}" maxlength="64" pattern="[-_A-Za-z0-9]+" autocapitalize="off" autocomplete="off" style="width:100%"></label></p><div class="row left"><label>To-dos due <input type="time" data-ntf="todo" value="${esc(n.todo||"09:00")}"></label><label>Nightly summary <input type="time" data-ntf="summary" value="${esc(n.summary||"00:00")}"></label></div><p><button data-a="testpush" ${session?"":"disabled"}>Send test notification</button></p><p class="mute">Log in first. Times are India time.</p>`);
+return sync+notif+card("Daily tasks",cfg().tasks.filter(t=>!t.to).map(t=>{const id=esc(t.id);return `<div class="item" style="display:block"><div class="row" style="flex-wrap:nowrap"><input data-name="${id}" value="${esc(t.name)}" maxlength="80" style="flex:1;min-width:0" aria-label="Task name"><button data-a="delt" data-v="${id}">Remove</button></div><p><label>Minutes target <input type="number" min="0" max="600" data-min="${id}" value="${+t.min}" style="width:80px"></label> <small>0 means just a tick</small></p><p><label>Notify at <input type="time" data-at="${id}" value="${esc(t.at||"")}"></label> <small>Leave empty for none</small></p>${chips("wd",ORDER.map(i=>[i,WD[i]]),v=>t.days.includes(v),`data-t="${id}"`)}</div>`}).join("")+`<form class="add" data-f="habit"><input id="habit" placeholder="New daily task" maxlength="80"><button class="pri">Add</button></form>`,"wide")+
 card("Daily work target",`<label>Hours <input type="number" min="1" max="16" id="target" value="${+cfg().target}" style="width:80px"></label>`)+
-card("Backup",`<p class="mute">Your data stays on this device. Save a backup every week.</p><div class="row left"><button data-a="backup">Save backup file</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)}};
+card("Backup",`<p class="mute">Keep an extra copy of your data. Save a backup now and then.</p><div class="row left"><button data-a="backup">Save backup file</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json,application/json" hidden>`)}};
 const when=at=>new Date(at).toLocaleString("en-IN",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
-function calLink(r){const f=d=>key(d).replace(/-/g,"")+"T"+pad(d.getHours())+pad(d.getMinutes())+"00",a=new Date(r.at),b=new Date(a.getTime()+900000);return "https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent(r.n)+"&dates="+f(a)+"/"+f(b)}
 function checkReminders(){const now=new Date(),due=(docs.rem||[]).filter(r=>!r.done&&!r.fired&&new Date(r.at)<=now);if(!due.length)return;
- due.forEach(r=>{r.fired=true;if("Notification" in window&&Notification.permission==="granted"){const o={body:when(r.at),icon:"icon-192.png",tag:r.id};navigator.serviceWorker?.ready.then(g=>g.showNotification(r.n,o)).catch(()=>{})}});
+ due.forEach(r=>r.fired=true);
  save();navigator.vibrate?.(300);$("status").textContent="Reminder: "+due.map(r=>r.n).join(", ");if(tab==="Notes"&&!/INPUT|TEXTAREA/.test(document.activeElement?.tagName))render()}
 setInterval(checkReminders,15000);
 function allDays(){const a=[];for(let k=firstDay();k<=today();k=shift(k,1))a.push(k);return a}
@@ -210,7 +211,7 @@ const SUB={Today:"What you planned, what is done and how long you worked.",Goals
 function kpis(){const s=score(today()),w=stats(week(today())),open=todos().filter(x=>!x.done).length;
 return [["Today",s.pct+"%","day score"],["Streak",dayStreak().cur,"days at 80% or more"],["Open to-dos",open,"not done yet"],["Work today",s.h+" h","of "+cfg().target+" h target"],["This week",w.hours+" h","work hours"]].map(([a,b,c])=>card("",`<small>${a}</small><span class="num">${b}</span><small>${c}</small>`)).join("")}
 function render(){document.documentElement.dataset.theme=theme;document.querySelector("meta[name=theme-color]").content=theme==="dark"?"#17181c":"#f3f4f6";$("theme").textContent=theme==="dark"?"☀ Light":"☾ Dark";
- const f=document.activeElement?.id,keep={};["todo","pri","due","extra","habit","ntitle","ntext","rname","rat"].forEach(i=>{if($(i))keep[i]=$(i).value});
+ const f=document.activeElement?.id,keep={};["todo","pri","due","extra","habit","ntitle","ntext","rname","rat","email","pass"].forEach(i=>{if($(i))keep[i]=$(i).value});
  const y=scrollY,id=tab+span;$("view").className=id===shown?"still":"";shown=id;
  $("nav").style.gridTemplateColumns="repeat(6,1fr)";
  $("nav").innerHTML="<b>My daily tracker</b>"+Object.keys(views).map(t=>`<button data-a="tab" data-v="${t}" class="${t===tab?"on":""}"><i>${ICON[t]}</i>${t}</button>`).join("");
@@ -236,7 +237,9 @@ document.addEventListener("click",e=>{const b=e.target.closest("button[data-a]")
  else if(a==="wd")editCfg(c=>{const x=c.tasks.find(x=>x.id===t);x.days=x.days.includes(+v)?x.days.filter(d=>d!==+v):[...x.days,+v]});
  else if(a==="delt"){if(b.textContent!=="Tap again"){b.textContent="Tap again";return}editCfg(c=>c.tasks.find(x=>x.id===v).to=shift(today(),-1))}
  else if(a==="csv"){csv();return}
- else if(a==="allow"){Notification.requestPermission().then(render);return}
+ else if(a==="syncnow"){sync(true);return}
+ else if(a==="logout"){logout();}
+ else if(a==="testpush"){testPush();return}
  else if(a==="delrem")docs.rem=docs.rem.filter(x=>x.id!==v),save();
  else if(a==="delnote"){if(b.textContent!=="Tap again"){b.textContent="Tap again";return}docs.notes=docs.notes.filter(x=>x.id!==v);save()}
  else if(a==="pdf"){print();return}
@@ -244,6 +247,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button[data-a]")
  else if(a==="restore"){$("file").click();return}
  render()});
 document.addEventListener("submit",e=>{e.preventDefault();const f=e.target.dataset.f;
+ if(f==="login"){login($("email").value.trim(),$("pass").value);return}
  if(f==="rem"){const n=$("rname").value.trim(),at=$("rat").value;if(!n||!at)return;$("rname").value=$("rat").value="";(docs.rem||=[]).push({id:uid(),n,at,done:false});save();render();return}
  if(f==="note"){const text=$("ntext").value.trim(),title=$("ntitle").value.trim()||text.slice(0,30);if(!title)return;$("ntitle").value=$("ntext").value="";(docs.notes||=[]).unshift({id:uid(),title,text,made:today()});save();render();return}
  const el=$(f),v=el.value.trim();if(!v)return;el.value="";
@@ -258,13 +262,59 @@ document.addEventListener("change",e=>{const t=e.target,d=t.dataset,n=Math.max(0
  else if(d.todo){editTodos(l=>{l.find(x=>x.id===d.todo).done=t.checked?sel:null});render()}
  else if(t.id==="note")editDay(sel,r=>r.note=t.value);
  else if(d.goal){editCfg(c=>c.goals[d.goal]=n||1);render()}
+ else if(d.at!==undefined)editCfg(c=>c.tasks.find(x=>x.id===d.at).at=t.value);
+ else if(d.ntf){docs.notify={...docs.notify,[d.ntf]:t.value.trim()};save()}
  else if(d.min)editCfg(c=>c.tasks.find(x=>x.id===d.min).min=n);
  else if(d.name&&t.value.trim())editCfg(c=>c.tasks.find(x=>x.id===d.name).name=t.value.trim());
  else if(t.id==="target")editCfg(c=>c.target=n||6);
- else if(t.id==="file"&&t.files[0])t.files[0].text().then(x=>{const j=JSON.parse(x);if(!j||typeof j!=="object"||!Object.keys(j).every(k=>/^(cfg2|config|todos|notes|rem|m-\d{4}-\d\d)$/.test(k)))throw 0;docs=j;save();render();$("status").textContent="Backup restored"}).catch(()=>$("status").textContent="That is not a tracker backup file.")});
+ else if(t.id==="file"&&t.files[0])t.files[0].text().then(x=>{const j=JSON.parse(x);if(!j||typeof j!=="object"||!Object.keys(j).every(k=>/^(cfg2|config|todos|notes|rem|notify|m-\d{4}-\d\d)$/.test(k)))throw 0;docs=j;save();render();$("status").textContent="Backup restored"}).catch(()=>$("status").textContent="That is not a tracker backup file.")});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&today()!==opened){if(sel===opened)sel=today();opened=today();render()}});
 addEventListener("storage",()=>{docs=store.get("tracker",{});timer=store.get("timer",null);render()});
-render();checkReminders();
+/* ---------- sync ---------- */
+const SB="https://moyqdiysrsasqzskovyk.supabase.co",SBKEY="sb_publishable_TgzyPAcPpLdF023nDs_qZg_TF2HnvAH";
+let session=store.get("sb",null),syncing=false,again=false,syncTimer;
+const say=m=>$("status").textContent=m;
+const same=(a,b)=>JSON.stringify(sortKeys(a))===JSON.stringify(sortKeys(b));
+function sortKeys(v){return Array.isArray(v)?v.map(sortKeys):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sortKeys(v[k])])):v}
+const isList=a=>Array.isArray(a)&&a.every(x=>x&&typeof x==="object"&&x.id);
+/* three-way merge: whatever changed on either device since the last sync is kept */
+function merge(b,l,r){if(same(l,r)||same(b,r))return l;if(same(b,l))return r;
+ if(isList(l)&&isList(r)){const map=a=>new Map((isList(a)?a:[]).map(x=>[x.id,x])),B=map(b),L=map(l),R=map(r);return[...new Set([...L.keys(),...R.keys()])].map(i=>merge(B.get(i),L.get(i),R.get(i))).filter(x=>x!==undefined)}
+ const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
+ if(obj(l)&&obj(r)){const o={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){const v=merge(obj(b)?b[k]:undefined,l[k],r[k]);if(v!==undefined)o[k]=v}return o}
+ return l}
+async function auth(type,body){const res=await fetch(`${SB}/auth/v1/token?grant_type=${type}`,{method:"POST",headers:{apikey:SBKEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const j=await res.json().catch(()=>({}));if(!res.ok){const e=new Error(j.error_description||j.msg||"Login failed");e.status=res.status;throw e}
+ session={access:j.access_token,refresh:j.refresh_token,until:Date.now()+(j.expires_in-60)*1000,email:j.user.email,id:j.user.id};store.set("sb",session)}
+async function api(path,opt={}){if(Date.now()>session.until){const s=store.get("sb",null);if(s&&s.until>Date.now())session=s;else await auth("refresh_token",{refresh_token:session.refresh})}
+ const res=await fetch(SB+"/rest/v1/"+path,{...opt,headers:{apikey:SBKEY,Authorization:"Bearer "+session.access,"Content-Type":"application/json",Prefer:"return=representation"}});
+ const t=await res.text();if(!res.ok){let m=t;try{m=JSON.parse(t).message}catch(e){}throw new Error(m||res.status)}return t?JSON.parse(t):null}
+async function login(email,password){say("Logging in…");try{await auth("password",{email,password});localStorage.removeItem("base");$("pass").value="";document.activeElement?.blur();render();await sync(true)}catch(e){say(e.message)}}
+function logout(){session=null;localStorage.removeItem("sb");localStorage.removeItem("base");say("Logged out. Your data is still on this device.")}
+const queueSync=()=>{if(!session)return;clearTimeout(syncTimer);syncTimer=setTimeout(sync,1200)};
+async function sync(loud){if(!session)return;if(syncing){again=true;return}syncing=true;
+ try{for(let tries=0;tries<4;tries++){
+   const rows=await api("tracker?select=data,version");if(!session)return;
+   const owner=store.get("base",null),base=owner&&owner.id===session.id?owner.data:{};
+   const local=JSON.parse(JSON.stringify(docs)),remote=rows[0]?.data||{},merged=merge(base,local,remote);
+   let ok=true;
+   if(!rows[0])await api("tracker",{method:"POST",body:JSON.stringify({data:merged,version:1})});
+   else if(!same(merged,remote))ok=(await api("tracker?version=eq."+rows[0].version,{method:"PATCH",body:JSON.stringify({data:merged,version:rows[0].version+1})})).length>0;
+   if(!ok)continue;
+   if(!session)return;
+   store.set("base",{id:session.id,data:merged});
+   const next=merge(local,docs,merged);
+   if(!same(next,docs)){docs=next;store.set("tracker",docs);const el=document.activeElement;if(!el||!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||el.type==="checkbox")render()}
+   if(!same(docs,merged))again=true;
+   if(loud)say("Synced");else if(/^(Could not|Offline)/.test($("status").textContent))say("");
+   break}
+ }catch(e){if(e.status===400||e.status===401){logout();say("Please log in again in Settings.")}else say(navigator.onLine?"Could not sync: "+e.message:"Offline. Changes will sync later.")}
+ finally{syncing=false;if(again){again=false;queueSync()}}}
+async function testPush(){try{await sync();await api("rpc/tracker_test",{method:"POST",body:"{}"});say("Test sent. Check your phone.")}catch(e){say(e.message)}}
+setInterval(()=>{if(!document.hidden)sync()},30000);
+addEventListener("online",()=>sync());
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync()});
+render();checkReminders();sync();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 navigator.storage?.persist?.();
 </script></body></html>
